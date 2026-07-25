@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>오일매니저 (소모/보충 수정형)</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f1f5f9; margin: 0; padding: 16px; color: #1e293b; }
+        .card { background: white; border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .title { font-size: 17px; font-weight: bold; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+        .status-badge { padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: bold; }
+        .good { background: #dcfce7; color: #166534; }
+        .warning { background: #fef3c7; color: #92400e; }
+        .danger { background: #fee2e2; color: #991b1b; }
+        
+        .level-buttons { display: flex; gap: 8px; margin: 12px 0; }
+        .level-btn { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; font-weight: bold; cursor: pointer; text-align: center; }
+        .level-btn.active { background: #2563eb; color: white; border-color: #2563eb; }
+
+        .input-group { display: flex; gap: 8px; margin-top: 10px; }
+        .input-box { flex: 1; }
+        .input-box label { font-size: 11px; color: #64748b; display: block; margin-bottom: 4px; }
+        .input-box input { width: 85%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+        
+        .btn-add { width: 100%; background: #059669; color: white; border: none; padding: 12px; border-radius: 8px; font-weight: bold; margin-top: 10px; font-size: 15px; cursor: pointer; }
+        .btn-edit { background: #e2e8f0; color: #334155; border: none; padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; }
+        
+        .result-box { background: #f8fafc; padding: 12px; border-radius: 8px; margin-top: 12px; border: 1px solid #e2e8f0; }
+        .result-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <!-- 1. 현재 오일 스틱 상태 체크 -->
+    <div class="card">
+        <div class="title">
+            <span>🛢️ 엔진오일 스틱 점검</span>
+            <span class="status-badge good" id="oilStatusBadge">상태 정상</span>
+        </div>
+        <p style="font-size: 12px; color: #64748b; margin-top: -4px;">오늘 오일 찍어보셨을 때 위치를 선택하세요</p>
+        
+        <div class="level-buttons">
+            <div class="level-btn active" onclick="setLevel(100, 'good', '상태 정상')">F (100%)</div>
+            <div class="level-btn" onclick="setLevel(60, 'good', '양호')">중간</div>
+            <div class="level-btn" onclick="setLevel(30, 'warning', '보충 권장')">L 근처</div>
+            <div class="level-btn" onclick="setLevel(0, 'danger', '즉시 보충!')">L 이하</div>
+        </div>
+        <div id="statusGuide" style="font-size: 13px; color: #475569; margin-top: 8px; font-weight: 500;">
+            💡 현재 오일 양이 충분합니다.
+        </div>
+    </div>
+
+    <!-- 2. 오일 보충 및 소모량 기록 -->
+    <div class="card">
+        <div class="title">🧪 오일 보충 및 소모 계산</div>
+        <div class="input-group">
+            <div class="input-box">
+                <label>현재 계기판 누적 km</label>
+                <input type="number" id="currentOdo" value="125000" oninput="calculateRate()">
+            </div>
+            <div class="input-box">
+                <label>오늘 보충량 (L)</label>
+                <input type="number" id="refillAmount" value="0.5" step="0.1" oninput="calculateRate()">
+            </div>
+        </div>
+        <button class="btn-add" onclick="recordRefill()">오늘 보충 완료 처리</button>
+
+        <div class="result-box">
+            <div class="result-item">
+                <span>마지막 보충 시 주행거리:</span>
+                <div>
+                    <b id="lastRefillOdoText">124,200 km</b>
+                    <button class="btn-edit" onclick="editLastOdo()">✏️ 수정</button>
+                </div>
+            </div>
+            <div class="result-item">
+                <span>마지막 보충량:</span>
+                <div>
+                    <b id="lastRefillAmountText">0.5 L</b>
+                    <button class="btn-edit" onclick="editLastAmount()">✏️ 수정</button>
+                </div>
+            </div>
+            <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 8px 0;">
+            <div class="result-item">
+                <span>보충 후 주행한 거리:</span>
+                <b id="drivenAfterRefill" style="color: #2563eb;">800 km</b>
+            </div>
+            <div class="result-item">
+                <span>추정 소모 속도:</span>
+                <b id="burnRate" style="color: #dc2626;">1,000km당 약 0.63 L 소모</b>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 초기 저장된 값 불러오기 (없으면 기본값 사용)
+        let lastOdo = parseFloat(localStorage.getItem('oil_lastOdo')) || 124200;
+        let lastAmount = parseFloat(localStorage.getItem('oil_lastAmount')) || 0.5;
+
+        function init() {
+            updateUI();
+        }
+
+        // 화면 값 업데이트 및 소모율 계산
+        function calculateRate() {
+            let curOdo = parseFloat(document.getElementById('currentOdo').value) || 0;
+            let currentRefillInput = parseFloat(document.getElementById('refillAmount').value) || 0;
+
+            let driven = curOdo - lastOdo;
+            let drivenText = document.getElementById('drivenAfterRefill');
+            let burnRateText = document.getElementById('burnRate');
+
+            if (driven <= 0) {
+                drivenText.innerText = '0 km (계기판 확인 필요)';
+                burnRateText.innerText = '계산 불가';
+                return;
+            }
+
+            drivenText.innerText = driven.toLocaleString() + ' km';
+
+            // 소모율 = (보충한 양 / 주행거리) * 1000
+            let rate = (currentRefillInput / driven) * 1000;
+            burnRateText.innerText = '1,000km당 약 ' + rate.toFixed(2) + ' L 소모';
+        }
+
+        function updateUI() {
+            document.getElementById('lastRefillOdoText').innerText = lastOdo.toLocaleString() + ' km';
+            document.getElementById('lastRefillAmountText').innerText = lastAmount + ' L';
+            calculateRate();
+        }
+
+        // 마지막 보충 주행거리 수정 버튼
+        function editLastOdo() {
+            let newVal = prompt('마지막으로 오일을 보충했던 당시의 주행거리(km)를 입력하세요:', lastOdo);
+            if (newVal !== null && !isNaN(newVal) && newVal > 0) {
+                lastOdo = parseFloat(newVal);
+                localStorage.setItem('oil_lastOdo', lastOdo);
+                updateUI();
+            }
+        }
+
+        // 마지막 보충량 수정 버튼
+        function editLastAmount() {
+            let newVal = prompt('마지막 보충량(L)을 입력하세요:', lastAmount);
+            if (newVal !== null && !isNaN(newVal) && newVal > 0) {
+                lastAmount = parseFloat(newVal);
+                localStorage.setItem('oil_lastAmount', lastAmount);
+                document.getElementById('refillAmount').value = lastAmount;
+                updateUI();
+            }
+        }
+
+        // 오늘 보충 완료 처리 (기준점 갱신)
+        function recordRefill() {
+            let curOdo = parseFloat(document.getElementById('currentOdo').value) || 0;
+            let refillL = parseFloat(document.getElementById('refillAmount').value) || 0;
+
+            if (curOdo <= lastOdo) {
+                alert('현재 주행거리가 이전 보충 시 주행거리(' + lastOdo.toLocaleString() + 'km)보다 커야 합니다.');
+                return;
+            }
+
+            lastOdo = curOdo;
+            lastAmount = refillL;
+
+            localStorage.setItem('oil_lastOdo', lastOdo);
+            localStorage.setItem('oil_lastAmount', lastAmount);
+
+            updateUI();
+            alert('오늘 보충 기준점(' + curOdo.toLocaleString() + 'km)이 성공적으로 업데이트되었습니다!');
+        }
+
+        function setLevel(percent, statusClass, badgeText) {
+            let btns = document.querySelectorAll('.level-btn');
+            btns.forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            let badge = document.getElementById('oilStatusBadge');
+            badge.className = 'status-badge ' + statusClass;
+            badge.innerText = badgeText;
+
+            let guide = document.getElementById('statusGuide');
+            if(statusClass === 'good') {
+                guide.innerText = '💡 현재 오일 양이 안정적입니다.';
+            } else if(statusClass === 'warning') {
+                guide.innerText = '⚠️ 오일 레벨이 낮아졌습니다. 0.5L~1L 정도 보충을 준비하세요.';
+            } else {
+                guide.innerText = '🚨 오일이 경고선 이하입니다! 오일이 태워지거나 새고 있으니 즉시 보충하세요.';
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
