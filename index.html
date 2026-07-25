@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>오일매니저 (소모/보충 관리)</title>
+    <title>오일매니저 (방식 A: 기준점 고정형)</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f1f5f9; margin: 0; padding: 16px; color: #1e293b; }
         .card { background: white; border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
@@ -63,7 +63,7 @@
                 <input type="number" id="refillAmount" value="0.5" step="0.1" oninput="calculateRate()">
             </div>
         </div>
-        <button class="btn-add" onclick="recordRefill()">오늘 보충 완료 처리</button>
+        <button class="btn-add" onclick="recordRefill()">소모율 확인 및 기록</button>
 
         <div class="result-box">
             <div class="result-item">
@@ -93,7 +93,7 @@
     </div>
 
     <script>
-        // 저장된 마지막 보충 정보 불러오기
+        // 고정 기준점 값 불러오기
         let lastOdo = parseFloat(localStorage.getItem('oil_lastOdo')) || 124200;
         let lastAmount = parseFloat(localStorage.getItem('oil_lastAmount')) || 0.5;
 
@@ -101,7 +101,7 @@
             updateUI();
         }
 
-        // 입력값에 따른 실시간 소모 속도 계산 (마지막 기록을 건드리지 않음)
+        // 입력값 변경 시 기준점을 건드리지 않고 계산만 수행
         function calculateRate() {
             let curOdo = parseFloat(document.getElementById('currentOdo').value) || 0;
             let currentRefillInput = parseFloat(document.getElementById('refillAmount').value) || 0;
@@ -118,7 +118,7 @@
 
             drivenText.innerText = driven.toLocaleString() + ' km';
 
-            // 소모율 = (오늘 보충할 양 / 보충 후 주행거리) * 1000
+            // 소모율 = (오늘 입력한 보충량 / 기준점 대비 주행거리) * 1000
             let rate = (currentRefillInput / driven) * 1000;
             burnRateText.innerText = '1,000km당 약 ' + rate.toFixed(2) + ' L 소모';
         }
@@ -129,9 +129,9 @@
             calculateRate();
         }
 
-        // 마지막 보충 주행거리 수동 수정
+        // 마지막 보충 시 주행거리 수동 수정 (✏️ 버튼 클릭 시에만 변경)
         function editLastOdo() {
-            let newVal = prompt('마지막으로 오일을 보충했던 당시의 주행거리(km)를 입력하세요:', lastOdo);
+            let newVal = prompt('기준점이 될 마지막 보충 주행거리(km)를 입력하세요:', lastOdo);
             if (newVal !== null && !isNaN(newVal) && newVal > 0) {
                 lastOdo = parseFloat(newVal);
                 localStorage.setItem('oil_lastOdo', lastOdo);
@@ -139,9 +139,9 @@
             }
         }
 
-        // 마지막 보충량 수동 수정
+        // 마지막 보충량 수동 수정 (✏️ 버튼 클릭 시에만 변경)
         function editLastAmount() {
-            let newVal = prompt('마지막 보충량(L)을 입력하세요:', lastAmount);
+            let newVal = prompt('기준점이 될 마지막 보충량(L)을 입력하세요:', lastAmount);
             if (newVal !== null && !isNaN(newVal) && newVal > 0) {
                 lastAmount = parseFloat(newVal);
                 localStorage.setItem('oil_lastAmount', lastAmount);
@@ -149,24 +149,19 @@
             }
         }
 
-        // '오늘 보충 완료 처리' 버튼 클릭 시에만 마지막 기록이 갱신됨
+        // 버튼 클릭 시 수치를 변경하지 않고 확인 알림만 제공
         function recordRefill() {
             let curOdo = parseFloat(document.getElementById('currentOdo').value) || 0;
             let refillL = parseFloat(document.getElementById('refillAmount').value) || 0;
+            let driven = curOdo - lastOdo;
 
-            if (curOdo <= lastOdo) {
-                alert('현재 주행거리가 이전 보충 시 주행거리(' + lastOdo.toLocaleString() + 'km)보다 커야 합니다.');
+            if (driven <= 0) {
+                alert('현재 주행거리가 기준 주행거리(' + lastOdo.toLocaleString() + 'km)보다 커야 합니다.');
                 return;
             }
 
-            lastOdo = curOdo;
-            lastAmount = refillL;
-
-            localStorage.setItem('oil_lastOdo', lastOdo);
-            localStorage.setItem('oil_lastAmount', lastAmount);
-
-            updateUI();
-            alert('오늘 보충 기준점(' + curOdo.toLocaleString() + 'km / ' + refillL + 'L)이 성공적으로 저장되었습니다!');
+            let rate = (refillL / driven) * 1000;
+            alert('기준점(' + lastOdo.toLocaleString() + 'km) 대비 총 ' + driven.toLocaleString() + 'km 주행 및 1,000km당 약 ' + rate.toFixed(2) + 'L 소모가 확인되었습니다.');
         }
 
         function setLevel(percent, statusClass, badgeText) {
