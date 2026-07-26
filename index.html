@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>오일매니저 (방식 A: 기준점 고정형)</title>
+    <title>오일매니저 (데이터 영구보존형)</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f1f5f9; margin: 0; padding: 16px; color: #1e293b; }
         .card { background: white; border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
@@ -24,9 +24,11 @@
         
         .btn-add { width: 100%; background: #059669; color: white; border: none; padding: 12px; border-radius: 8px; font-weight: bold; margin-top: 10px; font-size: 15px; cursor: pointer; }
         .btn-edit { background: #e2e8f0; color: #334155; border: none; padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; }
+        .btn-backup { background: #475569; color: white; border: none; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; }
         
         .result-box { background: #f8fafc; padding: 12px; border-radius: 8px; margin-top: 12px; border: 1px solid #e2e8f0; }
         .result-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; }
+        .backup-box { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; }
     </style>
 </head>
 <body>
@@ -56,11 +58,11 @@
         <div class="input-group">
             <div class="input-box">
                 <label>현재 계기판 누적 km</label>
-                <input type="number" id="currentOdo" value="125000" oninput="calculateRate()">
+                <input type="number" id="currentOdo" value="125000" oninput="saveCurrentInputs(); calculateRate();">
             </div>
             <div class="input-box">
                 <label>오늘 보충할 양 (L)</label>
-                <input type="number" id="refillAmount" value="0.5" step="0.1" oninput="calculateRate()">
+                <input type="number" id="refillAmount" value="0.5" step="0.1" oninput="saveCurrentInputs(); calculateRate();">
             </div>
         </div>
         <button class="btn-add" onclick="recordRefill()">소모율 확인 및 기록</button>
@@ -90,15 +92,36 @@
                 <b id="burnRate" style="color: #dc2626;">1,000km당 약 0.63 L 소모</b>
             </div>
         </div>
+
+        <!-- 데이터 안전 백업/복구 영역 -->
+        <div class="backup-box">
+            <button class="btn-backup" onclick="exportData()">📥 기록 백업 다운로드</button>
+            <button class="btn-backup" onclick="importData()">📤 백업 파일 복구</button>
+        </div>
     </div>
 
     <script>
-        // 고정 기준점 값 불러오기
+        // 변수 및 불러오기
         let lastOdo = parseFloat(localStorage.getItem('oil_lastOdo')) || 124200;
         let lastAmount = parseFloat(localStorage.getItem('oil_lastAmount')) || 0.5;
 
         function init() {
+            // 이전에 작성 중이던 입력을 불러옴
+            let savedCurOdo = localStorage.getItem('oil_curOdo');
+            let savedRefill = localStorage.getItem('oil_refillAmount');
+
+            if (savedCurOdo) document.getElementById('currentOdo').value = savedCurOdo;
+            if (savedRefill) document.getElementById('refillAmount').value = savedRefill;
+
             updateUI();
+        }
+
+        // 입력할 때마다 실시간 자동 저장
+        function saveCurrentInputs() {
+            let curOdo = document.getElementById('currentOdo').value;
+            let refillL = document.getElementById('refillAmount').value;
+            localStorage.setItem('oil_curOdo', curOdo);
+            localStorage.setItem('oil_refillAmount', refillL);
         }
 
         // 입력값 변경 시 기준점을 건드리지 않고 계산만 수행
@@ -118,7 +141,6 @@
 
             drivenText.innerText = driven.toLocaleString() + ' km';
 
-            // 소모율 = (오늘 입력한 보충량 / 기준점 대비 주행거리) * 1000
             let rate = (currentRefillInput / driven) * 1000;
             burnRateText.innerText = '1,000km당 약 ' + rate.toFixed(2) + ' L 소모';
         }
@@ -129,7 +151,6 @@
             calculateRate();
         }
 
-        // 마지막 보충 시 주행거리 수동 수정 (✏️ 버튼 클릭 시에만 변경)
         function editLastOdo() {
             let newVal = prompt('기준점이 될 마지막 보충 주행거리(km)를 입력하세요:', lastOdo);
             if (newVal !== null && !isNaN(newVal) && newVal > 0) {
@@ -139,7 +160,6 @@
             }
         }
 
-        // 마지막 보충량 수동 수정 (✏️ 버튼 클릭 시에만 변경)
         function editLastAmount() {
             let newVal = prompt('기준점이 될 마지막 보충량(L)을 입력하세요:', lastAmount);
             if (newVal !== null && !isNaN(newVal) && newVal > 0) {
@@ -149,7 +169,6 @@
             }
         }
 
-        // 버튼 클릭 시 수치를 변경하지 않고 확인 알림만 제공
         function recordRefill() {
             let curOdo = parseFloat(document.getElementById('currentOdo').value) || 0;
             let refillL = parseFloat(document.getElementById('refillAmount').value) || 0;
@@ -160,8 +179,63 @@
                 return;
             }
 
+            saveCurrentInputs();
             let rate = (refillL / driven) * 1000;
             alert('기준점(' + lastOdo.toLocaleString() + 'km) 대비 총 ' + driven.toLocaleString() + 'km 주행 및 1,000km당 약 ' + rate.toFixed(2) + 'L 소모가 확인되었습니다.');
+        }
+
+        // 백업 데이터 다운로드
+        function exportData() {
+            let data = {
+                lastOdo: lastOdo,
+                lastAmount: lastAmount,
+                curOdo: document.getElementById('currentOdo').value,
+                refillAmount: document.getElementById('refillAmount').value
+            };
+            let blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            let a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'oil_manager_backup.json';
+            a.click();
+            alert('백업 파일(oil_manager_backup.json)이 저장되었습니다.');
+        }
+
+        // 백업 데이터 불러오기
+        function importData() {
+            let input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json';
+            input.onchange = e => {
+                let file = e.target.files[0];
+                let reader = new FileReader();
+                reader.onload = event => {
+                    try {
+                        let data = JSON.parse(event.target.result);
+                        if (data.lastOdo) {
+                            lastOdo = parseFloat(data.lastOdo);
+                            localStorage.setItem('oil_lastOdo', lastOdo);
+                        }
+                        if (data.lastAmount) {
+                            lastAmount = parseFloat(data.lastAmount);
+                            localStorage.setItem('oil_lastAmount', lastAmount);
+                        }
+                        if (data.curOdo) {
+                            document.getElementById('currentOdo').value = data.curOdo;
+                            localStorage.setItem('oil_curOdo', data.curOdo);
+                        }
+                        if (data.refillAmount) {
+                            document.getElementById('refillAmount').value = data.refillAmount;
+                            localStorage.setItem('oil_refillAmount', data.refillAmount);
+                        }
+                        updateUI();
+                        alert('기록이 성공적으로 복구되었습니다!');
+                    } catch (err) {
+                        alert('올바른 백업 파일이 아닙니다.');
+                    }
+                };
+                reader.readAsText(file);
+            };
+            input.click();
         }
 
         function setLevel(percent, statusClass, badgeText) {
